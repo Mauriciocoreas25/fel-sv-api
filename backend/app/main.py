@@ -35,6 +35,15 @@ def create_app() -> FastAPI:
     app.include_router(invalidation.router)
     app.include_router(public_download.router)
 
+    @app.get("/", tags=["Health"])
+    async def root():
+        return {
+            "service": "FEL-SV API (Normativa DTE 2.0)",
+            "status": "ok",
+            "version": settings.app_version,
+            "health": "/health",
+        }
+
     @app.get("/health", tags=["Health"])
     async def healthcheck():
         return {

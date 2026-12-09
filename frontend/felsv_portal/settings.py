@@ -63,12 +63,21 @@ ASGI_APPLICATION = "felsv_portal.asgi.application"
 
 # Base de datos independiente del motor FastAPI (PostgreSQL en nube / SQLite en dev/tests sin PG)
 DJANGO_DATABASE_URL = os.getenv("DJANGO_DATABASE_URL", "")
+DJANGO_DB_SCHEMA = os.getenv("DJANGO_DB_SCHEMA", "").strip()
+DJANGO_SERVERLESS_MODE = os.getenv("DJANGO_SERVERLESS_MODE", "false").lower() in ("true", "1", "yes")
+
 if DJANGO_DATABASE_URL:
-    DATABASES = {
-        "default": dj_database_url.parse(
-            DJANGO_DATABASE_URL, conn_max_age=600, conn_health_checks=True
-        )
-    }
+    db_cfg = dj_database_url.parse(
+        DJANGO_DATABASE_URL,
+        conn_max_age=0 if DJANGO_SERVERLESS_MODE else 600,
+        conn_health_checks=True,
+    )
+    if DJANGO_SERVERLESS_MODE:
+        db_cfg["DISABLE_SERVER_SIDE_CURSORS"] = True
+    if DJANGO_DB_SCHEMA:
+        db_cfg.setdefault("OPTIONS", {})
+        db_cfg["OPTIONS"]["options"] = f"-c search_path={DJANGO_DB_SCHEMA},public"
+    DATABASES = {"default": db_cfg}
 else:
     DATABASES = {
         "default": {
@@ -118,3 +127,13 @@ if not DEBUG:
     CSRF_COOKIE_SAMESITE = "Lax"
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    if os.getenv("VERCEL") or os.getenv("DJANGO_SECURE_COOKIES", "").lower() in ("true", "1"):
+        SESSION_COOKIE_SECURE = True
+        CSRF_COOKIE_SECURE = True
+
+_csrf_origins_raw = os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").strip()
+if _csrf_origins_raw:
+    CSRF_TRUSTED_ORIGINS = [o.strip() for o in _csrf_origins_raw.split(",") if o.strip()]
+elif os.getenv("VERCEL"):
+    CSRF_TRUSTED_ORIGINS = ["https://*.vercel.app"]

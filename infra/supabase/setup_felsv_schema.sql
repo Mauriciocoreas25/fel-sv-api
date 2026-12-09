@@ -129,3 +129,6 @@ ALTER TABLE felsv.dtes ALTER COLUMN numero_control DROP NOT NULL;
 ALTER TABLE felsv.dtes ADD COLUMN IF NOT EXISTS email_destinatario VARCHAR(254);
 ALTER TABLE felsv.dtes ADD COLUMN IF NOT EXISTS email_enviado_at TIMESTAMPTZ;
 ALTER TABLE felsv.dtes ADD COLUMN IF NOT EXISTS email_error TEXT;
+
+-- Esquema aislado para el Portal SaaS Django (usuarios, sesiones y perfiles RBAC)
+CREATE SCHEMA IF NOT EXISTS felsv_portal;

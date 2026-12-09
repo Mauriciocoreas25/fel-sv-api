@@ -1,0 +1,11 @@
+tests/
+.pytest_cache/
+__pycache__/
+*.pyc
+Dockerfile
+alembic/
+alembic.ini
+pytest.ini
+requirements-docker.txt
+requirements-vercel.txt
+.env

@@ -1,0 +1,78 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">➕ Crear Usuario para Cliente SaaS (Sin POS propio)</h3>
+    </div>
+    <p style="color:var(--text-secondary);font-size:13px;margin-bottom:16px;">
+        Los usuarios con rol <strong>Administrador de Empresa</strong> u <strong>Operador</strong> quedan aislados automáticamente a su empresa asignada; el portal inyecta su <code>X-Tenant-Id</code> al comunicarse con FastAPI.
+    </p>
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Usuario *</label>
+                <input type="text" name="username" class="form-control" required placeholder="ej. facturacion_empresa1">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Correo electrónico</label>
+                <input type="email" name="email" class="form-control" placeholder="cliente@empresa.com">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Contraseña *</label>
+                <input type="password" name="password" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Rol *</label>
+                <select name="role" class="form-control">
+                    {% for code, label in roles %}
+                        <option value="{{ code }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group full-width">
+                <label class="form-label">Empresa Emisora Asignada (Tenant)</label>
+                <select name="tenant_id" class="form-control">
+                    <option value="">-- Global (solo para SuperAdmin) --</option>
+                    {% for t in tenants %}
+                        <option value="{{ t.id }}">{{ t.nombreEmisor }} — NIT {{ t.nit }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">👤 Crear Usuario SaaS</button>
+    </form>
+</div>
+
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">👥 Usuarios Registrados en el Portal</h3>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Usuario</th>
+                    <th>Correo</th>
+                    <th>Rol</th>
+                    <th>Empresa Asignada</th>
+                    <th>Tenant ID</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in profiles %}
+                <tr>
+                    <td><strong>{{ p.user.username }}</strong></td>
+                    <td>{{ p.user.email|default:"—" }}</td>
+                    <td><span class="badge {% if p.is_superadmin %}badge-info{% else %}badge-success{% endif %}">{{ p.get_role_display }}</span></td>
+                    <td>{{ p.tenant_name|default:"Plataforma Global" }}</td>
+                    <td><code style="font-size:11.5px;color:#93c5fd;">{{ p.tenant_id|default:"—" }}</code></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" style="text-align:center;color:var(--text-secondary);">No hay perfiles de usuario creados.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

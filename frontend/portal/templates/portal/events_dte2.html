@@ -1,0 +1,391 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">🔁 Eventos Oficiales Normativa DTE 2.0</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" id="tab-btn-eret">18 · Evento de Retorno (ERET)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="tab-btn-eop">17 · Operaciones Especiales (EOP)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="tab-btn-consult">🔎 Consultar DTE en MH</button>
+        </div>
+    </div>
+
+    <div id="event-feedback" style="display:none;margin-bottom:16px;"></div>
+
+    {% csrf_token %}
+
+    <!-- TAB 1: EVENTO DE RETORNO (ERET 18 v1) -->
+    <section id="panel-eret">
+        <p style="color:var(--text-secondary);font-size:13px;margin-bottom:16px;">
+            Normativa DTE 2.0 (Sección 13.3): reporta devoluciones o reembolsos vinculados a <strong>FE (01)</strong>, <strong>FEX (11)</strong> o <strong>FSE (14)</strong> dentro de los 3 meses posteriores al Sello de Recepción. Soporta contingencia diferida e invalidación.
+        </p>
+        {% if can_manage_sensitive_ops %}
+        <form id="form-eret">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Tipo Documento Origen *</label>
+                    <select id="eret-doc-tipo" class="form-control">
+                        <option value="01">01 - Factura Electrónica</option>
+                        <option value="11">11 - Factura de Exportación</option>
+                        <option value="14">14 - Factura de Sujeto Excluido</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Código de Generación Origen (UUID) *</label>
+                    <input type="text" id="eret-doc-codgen" class="form-control" required maxlength="36" placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Fecha Emisión Origen *</label>
+                    <input type="date" id="eret-doc-fecha" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Nombre Receptor</label>
+                    <input type="text" id="eret-rec-nombre" class="form-control" placeholder="Nombre del cliente">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tipo Documento Receptor</label>
+                    <select id="eret-rec-tipodoc" class="form-control">
+                        <option value="">-- Opcional --</option>
+                        {% for code, label in tipos_doc %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Número Documento Receptor</label>
+                    <input type="text" id="eret-rec-numdoc" class="form-control" placeholder="DUI / NIT sin guiones">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Correo Receptor</label>
+                    <input type="email" id="eret-rec-correo" class="form-control" placeholder="cliente@correo.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tipo Régimen (Opcional FEX)</label>
+                    <select id="eret-regimen" class="form-control">
+                        <option value="">-- No aplica --</option>
+                        {% for code, label in tipos_regimen %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Descripción del Bien / Servicio Retornado *</label>
+                    <input type="text" id="eret-item-desc" class="form-control" required placeholder="Ej. Devolución de producto defectuoso">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Cantidad *</label>
+                    <input type="number" step="0.01" min="0.01" id="eret-item-qty" class="form-control" value="1" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Precio Unitario (USD) *</label>
+                    <input type="number" step="0.01" min="0" id="eret-item-price" class="form-control" required placeholder="0.00">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-success" id="btn-submit-eret">⚡ Firmar y Transmitir Evento de Retorno (18)</button>
+        </form>
+        {% else %}
+            <div class="alert alert-warning">La emisión de Eventos de Retorno está reservada a Administradores de Empresa.</div>
+        {% endif %}
+    </section>
+
+    <!-- TAB 2: EVENTO DE OPERACIONES ESPECIALES (EOP 17 v1) -->
+    <section id="panel-eop" style="display:none;">
+        <p style="color:var(--text-secondary);font-size:13px;margin-bottom:16px;">
+            Normativa DTE 2.0 (Sección 13.4): reporta dentro de los primeros 10 días hábiles del mes siguiente las <strong>Facturas de Venta Simplificada (02)</strong> o <strong>Comprobantes de Control Interno (97)</strong> autorizados por DGII.
+        </p>
+        {% if can_manage_sensitive_ops %}
+        <form id="form-eop">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Tipo Documento (CAT-023) *</label>
+                    <select id="eop-tipo-doc" class="form-control">
+                        {% for code, label in operaciones_especiales %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Fecha de Emisión *</label>
+                    <input type="date" id="eop-fecha" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Documento Del (Correlativo Inicial)</label>
+                    <input type="text" id="eop-doc-del" class="form-control" placeholder="Ej. 00001">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Documento Al (Correlativo Final)</label>
+                    <input type="text" id="eop-doc-al" class="form-control" placeholder="Ej. 00050">
+                </div>
+                <div class="form-group full-width">
+                    <label class="form-label">Descripción de la Operación *</label>
+                    <input type="text" id="eop-desc" class="form-control" required placeholder="Ej. Resumen diario de Facturas de Venta Simplificada">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Cantidad de Documentos/Ítems *</label>
+                    <input type="number" min="1" step="1" id="eop-qty" class="form-control" value="1" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Precio Unitario (USD)</label>
+                    <input type="number" min="0" step="0.01" id="eop-price" class="form-control" value="0.00" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Venta Gravada Total (USD) *</label>
+                    <input type="number" min="0" step="0.01" id="eop-gravada" class="form-control" value="0.00" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Venta Exenta Total (USD)</label>
+                    <input type="number" min="0" step="0.01" id="eop-exenta" class="form-control" value="0.00">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-success" id="btn-submit-eop">⚡ Firmar y Transmitir Operaciones Especiales (17)</button>
+        </form>
+        {% else %}
+            <div class="alert alert-warning">La emisión de Eventos de Operaciones Especiales está reservada a Administradores de Empresa.</div>
+        {% endif %}
+    </section>
+
+    <!-- TAB 3: CONSULTA DE DTE EN HACIENDA -->
+    <section id="panel-consult" style="display:none;">
+        <p style="color:var(--text-secondary);font-size:13px;margin-bottom:16px;">
+            Manual Técnico v2.0 (Sección 4.3.1): consulta en tiempo real el estado y Sello de Recepción de cualquier DTE o Evento en <code>/fesv/recepcion/consultadte</code>.
+        </p>
+        <form id="form-consult">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Tipo de DTE / Evento *</label>
+                    <select id="consult-tipo" class="form-control">
+                        {% for code, label in tipos_dte %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                        {% for code, label in tipos_evento %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Código de Generación (UUID v4) *</label>
+                    <input type="text" id="consult-codgen" class="form-control" required maxlength="36" placeholder="XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="btn-submit-consult">🔎 Consultar Estado en MH</button>
+        </form>
+    </section>
+</div>
+
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">📋 Historial de Eventos DTE 2.0 Emitidos (17 EOP / 18 ERET)</h3>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Tipo</th>
+                    <th>Código Generación</th>
+                    <th>Receptor / Destino</th>
+                    <th>Monto</th>
+                    <th>Estado</th>
+                    <th>Sello MH</th>
+                    <th>Descargas</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ev in events %}
+                <tr>
+                    <td>
+                        {% if ev.tipoDte == '18' %}
+                            <span class="badge badge-info">18 · ERET</span>
+                        {% else %}
+                            <span class="badge badge-warning">17 · EOP</span>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ ev.codigoGeneracion }}</code></td>
+                    <td>{{ ev.receptorNombre }}</td>
+                    <td>${{ ev.montoTotal }}</td>
+                    <td>
+                        {% if ev.estado == 'Transmitido' %}
+                            <span class="badge badge-success">{{ ev.estado }}</span>
+                        {% elif ev.estado == 'Contingencia_Pendiente' %}
+                            <span class="badge badge-warning">{{ ev.estado }}</span>
+                        {% elif ev.estado == 'Invalidado' %}
+                            <span class="badge badge-muted">{{ ev.estado }}</span>
+                        {% else %}
+                            <span class="badge badge-danger">{{ ev.estado }}</span>
+                        {% endif %}
+                    </td>
+                    <td><code>{{ ev.selloRecepcion|default:"—" }}</code></td>
+                    <td>
+                        <a class="btn btn-secondary btn-sm" href="{% url 'portal:dte_download' ev.id 'pdf' %}" target="_blank">PDF</a>
+                        <a class="btn btn-secondary btn-sm" href="{% url 'portal:dte_download' ev.id 'json' %}" target="_blank">JSON</a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" style="text-align:center;color:var(--text-secondary);">Aún no se han emitido Eventos DTE 2.0 (ERET / EOP).</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF_TOKEN = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+function showFeedback(kind, title, lines) {
+    const fb = document.getElementById('event-feedback');
+    fb.className = 'alert ' + (kind === 'success' ? 'alert-success' : kind === 'warning' ? 'alert-warning' : 'alert-error');
+    fb.textContent = '';
+    const strong = document.createElement('strong');
+    strong.textContent = title;
+    fb.appendChild(strong);
+    (lines || []).forEach(([lbl, val]) => {
+        if (!val) return;
+        fb.appendChild(document.createElement('br'));
+        fb.appendChild(document.createTextNode(lbl + ': '));
+        const code = document.createElement('code');
+        code.textContent = String(val);
+        fb.appendChild(code);
+    });
+    fb.style.display = 'block';
+}
+
+function activateTab(tab) {
+    ['eret', 'eop', 'consult'].forEach(k => {
+        document.getElementById('panel-' + k).style.display = (k === tab) ? 'block' : 'none';
+        const btn = document.getElementById('tab-btn-' + k);
+        btn.className = (k === tab) ? 'btn btn-primary btn-sm' : 'btn btn-secondary btn-sm';
+    });
+}
+document.getElementById('tab-btn-eret').addEventListener('click', () => activateTab('eret'));
+document.getElementById('tab-btn-eop').addEventListener('click', () => activateTab('eop'));
+document.getElementById('tab-btn-consult').addEventListener('click', () => activateTab('consult'));
+
+const formEret = document.getElementById('form-eret');
+if (formEret) {
+    formEret.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = document.getElementById('btn-submit-eret');
+        btn.disabled = true;
+        const payload = {
+            documentosRelacionados: [{
+                tipoDocumento: document.getElementById('eret-doc-tipo').value,
+                codigoGeneracion: document.getElementById('eret-doc-codgen').value.trim().toUpperCase(),
+                fechaEmision: document.getElementById('eret-doc-fecha').value
+            }],
+            documentoReceptor: {
+                tipoDocumento: document.getElementById('eret-rec-tipodoc').value || null,
+                numDocumento: document.getElementById('eret-rec-numdoc').value.trim() || null,
+                nombre: document.getElementById('eret-rec-nombre').value.trim() || null,
+                correo: document.getElementById('eret-rec-correo').value.trim() || null
+            },
+            tipoRegimen: document.getElementById('eret-regimen').value || null,
+            items: [{
+                tipoItem: 1,
+                descripcion: document.getElementById('eret-item-desc').value.trim(),
+                cantidad: parseFloat(document.getElementById('eret-item-qty').value) || 1,
+                precioUni: parseFloat(document.getElementById('eret-item-price').value) || 0
+            }]
+        };
+        try {
+            const resp = await fetch("{% url 'portal:event_emit_eret' %}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+            if (resp.ok) {
+                showFeedback('success', 'Evento de Retorno (18) procesado: ' + (data.estado || ''), [
+                    ['Código Generación', data.codigoGeneracion],
+                    ['Sello MH', data.selloRecepcion],
+                    ['Respuesta', data.mensajeRespuesta]
+                ]);
+            } else {
+                showFeedback('error', data.message || 'Error emitiendo Evento de Retorno.', []);
+            }
+        } catch (err) {
+            showFeedback('error', 'Error de red: ' + err.message, []);
+        } finally {
+            btn.disabled = false;
+        }
+    });
+}
+
+const formEop = document.getElementById('form-eop');
+if (formEop) {
+    formEop.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const btn = document.getElementById('btn-submit-eop');
+        btn.disabled = true;
+        const payload = {
+            items: [{
+                tipoDocumento: document.getElementById('eop-tipo-doc').value,
+                fechaEmision: document.getElementById('eop-fecha').value,
+                docDel: document.getElementById('eop-doc-del').value.trim() || null,
+                docAl: document.getElementById('eop-doc-al').value.trim() || null,
+                descripcion: document.getElementById('eop-desc').value.trim(),
+                cantidad: parseInt(document.getElementById('eop-qty').value) || 1,
+                precioUni: parseFloat(document.getElementById('eop-price').value) || 0,
+                ventaGravada: parseFloat(document.getElementById('eop-gravada').value) || 0,
+                ventaExenta: parseFloat(document.getElementById('eop-exenta').value) || 0
+            }]
+        };
+        try {
+            const resp = await fetch("{% url 'portal:event_emit_eop' %}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+            if (resp.ok) {
+                showFeedback('success', 'Evento de Operaciones Especiales (17) procesado: ' + (data.estado || ''), [
+                    ['Código Generación', data.codigoGeneracion],
+                    ['Sello MH', data.selloRecepcion],
+                    ['Respuesta', data.mensajeRespuesta]
+                ]);
+            } else {
+                showFeedback('error', data.message || 'Error emitiendo EOP.', []);
+            }
+        } catch (err) {
+            showFeedback('error', 'Error de red: ' + err.message, []);
+        } finally {
+            btn.disabled = false;
+        }
+    });
+}
+
+document.getElementById('form-consult').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const btn = document.getElementById('btn-submit-consult');
+    btn.disabled = true;
+    const payload = {
+        tipoDte: document.getElementById('consult-tipo').value,
+        codigoGeneracion: document.getElementById('consult-codgen').value.trim().toUpperCase()
+    };
+    try {
+        const resp = await fetch("{% url 'portal:dte_consult' %}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+        if (resp.ok) {
+            showFeedback('success', 'Respuesta MH Consulta DTE: ' + (data.estado || ''), [
+                ['Código Generación', data.codigoGeneracion],
+                ['Sello Recibido', data.selloRecibido],
+                ['Fecha Procesamiento', data.fhProcesamiento],
+                ['Mensaje', data.descripcionMsg]
+            ]);
+        } else {
+            showFeedback('error', data.message || 'Error consultando DTE en MH.', []);
+        }
+    } catch (err) {
+        showFeedback('error', 'Error de red: ' + err.message, []);
+    } finally {
+        btn.disabled = false;
+    }
+});
+</script>
+{% endblock %}

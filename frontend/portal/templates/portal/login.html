@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Iniciar Sesión — FEL-SV Cloud</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0; font-family: 'Outfit', system-ui, sans-serif;
+            background: #0b0f19; color: #f3f4f6; min-height: 100vh;
+            display: flex; align-items: center; justify-content: center;
+            background-image: radial-gradient(circle at 20% 25%, rgba(59,130,246,0.14), transparent 45%),
+                              radial-gradient(circle at 80% 75%, rgba(16,185,129,0.10), transparent 45%);
+        }
+        .card {
+            width: 100%; max-width: 410px; background: rgba(17,24,39,0.84);
+            border: 1px solid rgba(255,255,255,0.09); border-radius: 18px;
+            padding: 34px; box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+        }
+        .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+        .icon {
+            width: 40px; height: 40px; border-radius: 10px;
+            background: linear-gradient(135deg, #3b82f6, #10b981);
+            display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff;
+        }
+        h1 { font-size: 20px; margin: 0; }
+        p { color: #9ca3af; font-size: 13px; margin: 4px 0 0; }
+        .group { margin-bottom: 16px; display: flex; flex-direction: column; gap: 6px; }
+        label { font-size: 12.5px; color: #9ca3af; }
+        input {
+            background: rgba(15,23,42,0.9); border: 1px solid rgba(255,255,255,0.1);
+            color: #fff; padding: 11px 13px; border-radius: 10px; font-family: inherit; font-size: 14px;
+        }
+        button {
+            width: 100%; padding: 12px; border: none; border-radius: 10px;
+            background: #3b82f6; color: #fff; font-weight: 600; font-size: 14.5px; cursor: pointer;
+            margin-top: 8px;
+        }
+        button:hover { background: #2563eb; }
+        .error {
+            background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.4);
+            color: #fca5a5; padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="brand">
+            <div class="icon">SV</div>
+            <div>
+                <h1>FEL-SV Portal SaaS</h1>
+                <p>Facturación Electrónica — El Salvador</p>
+            </div>
+        </div>
+        {% for msg in messages %}
+            <div class="error">{{ msg }}</div>
+        {% endfor %}
+        <form method="post">
+            {% csrf_token %}
+            <div class="group">
+                <label for="username">Usuario</label>
+                <input id="username" name="username" type="text" required autofocus placeholder="Ingrese su usuario">
+            </div>
+            <div class="group">
+                <label for="password">Contraseña</label>
+                <input id="password" name="password" type="password" required placeholder="••••••••">
+            </div>
+            <button type="submit">Ingresar al Portal</button>
+        </form>
+    </div>
+</body>
+</html>

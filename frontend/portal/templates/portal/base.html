@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ page_title|default:"Portal" }} — FEL-SV{% endblock %}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-base: #0b0f19;
+            --bg-panel: rgba(17, 24, 39, 0.78);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --text-primary: #f3f4f6;
+            --text-secondary: #9ca3af;
+            --color-primary: #3b82f6;
+            --color-primary-glow: rgba(59, 130, 246, 0.3);
+            --color-success: #10b981;
+            --color-warning: #f59e0b;
+            --color-danger: #ef4444;
+            --font-main: 'Outfit', system-ui, -apple-system, sans-serif;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: var(--font-main);
+            background-color: var(--bg-base);
+            color: var(--text-primary);
+            background-image:
+                radial-gradient(circle at 10% 20%, rgba(59, 130, 246, 0.09) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(16, 185, 129, 0.06) 0%, transparent 45%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            display: flex;
+        }
+        a { color: inherit; text-decoration: none; }
+        .sidebar {
+            width: 260px;
+            background: rgba(15, 23, 42, 0.72);
+            border-right: 1px solid var(--border-color);
+            backdrop-filter: blur(20px);
+            display: flex;
+            flex-direction: column;
+            padding: 26px 18px;
+            flex-shrink: 0;
+        }
+        .logo-container { display: flex; align-items: center; gap: 12px; margin-bottom: 32px; padding-left: 6px; }
+        .logo-icon {
+            width: 34px; height: 34px; border-radius: 9px;
+            background: linear-gradient(135deg, var(--color-primary), var(--color-success));
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; color: #fff; box-shadow: 0 4px 15px var(--color-primary-glow);
+        }
+        .logo-text { font-size: 19px; font-weight: 700; letter-spacing: 0.4px; }
+        .nav-section { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #64748b; margin: 16px 0 8px 12px; }
+        .nav-menu { list-style: none; display: flex; flex-direction: column; gap: 6px; flex-grow: 1; }
+        .nav-link {
+            display: flex; align-items: center; gap: 11px; padding: 11px 14px;
+            border-radius: 11px; color: var(--text-secondary); font-weight: 500; font-size: 14px;
+            border: 1px solid transparent; transition: all 0.2s ease;
+        }
+        .nav-link:hover { color: var(--text-primary); background: rgba(255,255,255,0.04); }
+        .nav-link.active {
+            color: #fff;
+            background: linear-gradient(135deg, rgba(59,130,246,0.18), rgba(59,130,246,0.05));
+            border-color: rgba(59,130,246,0.28);
+        }
+        .sidebar-footer {
+            margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color);
+            font-size: 12px; color: var(--text-secondary); display: flex; flex-direction: column; gap: 8px;
+        }
+        .main-workspace { flex-grow: 1; display: flex; flex-direction: column; min-width: 0; }
+        .topbar {
+            height: 68px; border-bottom: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 32px; background: rgba(11, 15, 25, 0.55); backdrop-filter: blur(12px);
+            position: sticky; top: 0; z-index: 20;
+        }
+        .topbar-title { font-size: 18px; font-weight: 600; }
+        .tenant-box { display: flex; align-items: center; gap: 10px; }
+        .tenant-badge {
+            background: rgba(59,130,246,0.14); border: 1px solid rgba(59,130,246,0.3);
+            padding: 6px 14px; border-radius: 999px; font-size: 13px; font-weight: 500;
+        }
+        .content { padding: 28px 32px; display: flex; flex-direction: column; gap: 22px; }
+        .glass-card {
+            background: var(--bg-panel); border: 1px solid var(--border-color);
+            border-radius: 16px; padding: 24px; backdrop-filter: blur(12px);
+        }
+        .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; gap: 12px; flex-wrap: wrap; }
+        .card-title { font-size: 16px; font-weight: 600; }
+        .widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+        .widget {
+            background: var(--bg-panel); border: 1px solid var(--border-color);
+            border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 6px;
+        }
+        .widget-label { font-size: 12px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.6px; }
+        .widget-val { font-size: 28px; font-weight: 700; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 18px; }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .full-width { grid-column: 1 / -1; }
+        .form-label { font-size: 12.5px; color: var(--text-secondary); font-weight: 500; }
+        .form-control {
+            background: rgba(15, 23, 42, 0.88); border: 1px solid var(--border-color);
+            color: var(--text-primary); padding: 10px 12px; border-radius: 10px;
+            font-family: var(--font-main); font-size: 13.5px; outline: none; width: 100%;
+        }
+        .form-control:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-glow); }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 10px 18px; border-radius: 10px; font-family: var(--font-main);
+            font-size: 13.5px; font-weight: 600; border: 1px solid transparent; cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 8px; }
+        .btn-primary { background: var(--color-primary); color: #fff; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-success { background: var(--color-success); color: #fff; }
+        .btn-success:hover { background: #059669; }
+        .btn-danger { background: var(--color-danger); color: #fff; }
+        .btn-danger:hover { background: #dc2626; }
+        .btn-secondary { background: rgba(255,255,255,0.06); color: var(--text-primary); border-color: var(--border-color); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.12); }
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+        th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--border-color); }
+        th { color: var(--text-secondary); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+        .badge {
+            display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+        }
+        .badge-success { background: rgba(16,185,129,0.16); color: #34d399; }
+        .badge-warning { background: rgba(245,158,11,0.16); color: #fbbf24; }
+        .badge-danger { background: rgba(239,68,68,0.16); color: #f87171; }
+        .badge-info { background: rgba(59,130,246,0.16); color: #60a5fa; }
+        .badge-muted { background: rgba(148,163,184,0.18); color: #cbd5e1; text-decoration: line-through; }
+        .alert { padding: 12px 16px; border-radius: 10px; font-size: 13.5px; border: 1px solid var(--border-color); word-break: break-word; }
+        .alert-success { background: rgba(16,185,129,0.14); border-color: rgba(16,185,129,0.35); color: #6ee7b7; }
+        .alert-error { background: rgba(239,68,68,0.14); border-color: rgba(239,68,68,0.35); color: #fca5a5; }
+        .alert-warning { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.35); color: #fcd34d; }
+        .modal-backdrop {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(5px);
+            display: none; align-items: center; justify-content: center; z-index: 999; padding: 16px;
+        }
+        .modal-backdrop.open { display: flex; }
+        .modal-card {
+            background: #111827; border: 1px solid var(--border-color); border-radius: 18px;
+            padding: 28px; width: 100%; max-width: 620px; max-height: 90vh; overflow-y: auto;
+        }
+    </style>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="logo-container">
+            <div class="logo-icon">SV</div>
+            <div>
+                <div class="logo-text">FEL-SV Cloud</div>
+                <div style="font-size:11px; color:var(--text-secondary);">FastAPI + Django</div>
+            </div>
+        </div>
+        <ul class="nav-menu">
+            <li><a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'portal:dashboard' %}">📊 Dashboard</a></li>
+            <li><a class="nav-link {% if request.resolver_match.url_name == 'dte_emit' %}active{% endif %}" href="{% url 'portal:dte_emit' %}">📝 Emitir DTE</a></li>
+            <li><a class="nav-link {% if request.resolver_match.url_name == 'events_dte2' %}active{% endif %}" href="{% url 'portal:events_dte2' %}">🔁 Eventos DTE 2.0</a></li>
+            <li><a class="nav-link {% if request.resolver_match.url_name == 'explorer' %}active{% endif %}" href="{% url 'portal:explorer' %}">🔍 Explorador DTE</a></li>
+            {% if can_manage_sensitive_ops %}
+                <li><a class="nav-link {% if request.resolver_match.url_name == 'contingency' %}active{% endif %}" href="{% url 'portal:contingency' %}">⚠️ Contingencia</a></li>
+            {% endif %}
+
+            {% if is_superadmin %}
+                <div class="nav-section">Administración Plataforma</div>
+                <li><a class="nav-link {% if 'tenant' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'portal:tenants_list' %}">🏢 Empresas (Tenants)</a></li>
+                <li><a class="nav-link {% if request.resolver_match.url_name == 'users_list' %}active{% endif %}" href="{% url 'portal:users_list' %}">👥 Usuarios SaaS</a></li>
+            {% endif %}
+        </ul>
+        <div class="sidebar-footer">
+            <div>
+                <strong>{{ request.user.username }}</strong><br>
+                <span>{% if is_superadmin %}SuperAdmin{% else %}{{ user_profile.get_role_display }}{% endif %}</span>
+            </div>
+            <a class="btn btn-secondary btn-sm" href="{% url 'portal:logout' %}">Cerrar Sesión</a>
+        </div>
+    </aside>
+
+    <div class="main-workspace">
+        <header class="topbar">
+            <div class="topbar-title">{{ page_title|default:"FEL-SV" }}</div>
+            <div class="tenant-box">
+                {% if is_superadmin %}
+                    <form method="post" action="{% url 'portal:switch_tenant' %}" style="display:flex;align-items:center;gap:8px;">
+                        {% csrf_token %}
+                        <span style="font-size:11.5px;color:var(--text-secondary);">EMPRESA ACTIVA:</span>
+                        <select name="tenant_id" class="form-control" style="min-width:230px;padding:7px 12px;" onchange="this.form.submit()">
+                            <option value="">-- Seleccione Emisor --</option>
+                            {% for t in all_tenants %}
+                                <option value="{{ t.id }}" {% if t.id == active_tenant_id %}selected{% endif %}>
+                                    {{ t.nombreEmisor }} ({% if t.ambiente == '01' %}PROD{% else %}PRUEBAS{% endif %})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </form>
+                {% else %}
+                    <span class="tenant-badge">🏢 {{ active_tenant_name|default:"Empresa Asignada" }}</span>
+                {% endif %}
+            </div>
+        </header>
+
+        <main class="content">
+            {% if messages %}
+                {% for msg in messages %}
+                    <div class="alert alert-{% if msg.tags == 'error' %}error{% elif msg.tags == 'warning' %}warning{% else %}success{% endif %}">
+                        {{ msg }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

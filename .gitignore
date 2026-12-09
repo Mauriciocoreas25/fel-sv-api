@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Environment & Secrets
+.env
+*.pfx
+*.p12
+*.crt
+*.key
+*.pem
+
+# Databases & Logs
+*.sqlite3
+*.db
+*.log
+
+# Django
+frontend/staticfiles/
+frontend/media/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Vercel local links
+.vercel/
+
+# Archivos binarios/externos pesados dentro de docs/ (mantener solo manuales .md)
+docs/*.zip
+docs/*.pdf
+docs/*.xlsx
+docs/ferreteria la carmenza/

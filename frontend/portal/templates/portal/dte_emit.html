@@ -1,0 +1,395 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">📝 Emitir Documento Tributario Electrónico (DTE)</h3>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="generateControlNumber()">🎲 Generar No. Control</button>
+    </div>
+
+    <div id="emit-feedback" style="display:none;margin-bottom:16px;"></div>
+
+    <form id="dte-form" onsubmit="submitDte(event)">
+        {% csrf_token %}
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Tipo de DTE *</label>
+                <select id="d-tipo" class="form-control" onchange="onDteTypeChange()">
+                    {% for code, label in tipos_dte %}
+                        <option value="{{ code }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Número de Control *</label>
+                <input type="text" id="d-control" class="form-control" required placeholder="DTE-01-M001P001-000000000000001">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Condición de Operación</label>
+                <select id="d-condicion" class="form-control">
+                    <option value="1">1 - Contado</option>
+                    <option value="2">2 - Crédito</option>
+                    <option value="3">3 - Otro</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Forma de Pago (CAT-017)</label>
+                <select id="d-forma-pago" class="form-control">
+                    {% for code, label in formas_pago %}
+                        <option value="{{ code }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group" id="fse-renta-group" style="display:none;">
+                <label class="form-label">Retención ISR 10% (FSE 14)</label>
+                <input type="number" step="0.01" id="d-rete-renta" class="form-control" value="0.00">
+            </div>
+        </div>
+
+        <!-- Documento Relacionado (04, 05, 06) -->
+        <div id="rel-doc-section" style="display:none;background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.25);border-radius:12px;padding:16px;margin-bottom:18px;">
+            <h4 style="font-size:13.5px;color:#60a5fa;margin-bottom:12px;">🔗 DOCUMENTO RELACIONADO</h4>
+            <div class="form-grid" style="margin-bottom:0;">
+                <div class="form-group">
+                    <label class="form-label">Tipo Doc. Original</label>
+                    <select id="rel-tipo" class="form-control">
+                        <option value="03">03 - Comprobante de Crédito Fiscal</option>
+                        <option value="11">11 - Factura de Exportación</option>
+                        <option value="14">14 - Sujeto Excluido</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Tipo Generación</label>
+                    <select id="rel-tipo-gen" class="form-control">
+                        <option value="1">1 - Electrónico (DTE)</option>
+                        <option value="2">2 - Físico</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Código de Generación Original (UUID)</label>
+                    <input type="text" id="rel-num" class="form-control" placeholder="UUID del CCF original">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Fecha de Emisión Original</label>
+                    <input type="date" id="rel-fecha" class="form-control">
+                </div>
+            </div>
+        </div>
+
+        <!-- Transporte (04 Nota de Remisión) -->
+        <div id="trans-section" style="display:none;background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.25);border-radius:12px;padding:16px;margin-bottom:18px;">
+            <h4 style="font-size:13.5px;color:#34d399;margin-bottom:12px;">🚚 DATOS DE TRANSPORTE (NOTA DE REMISIÓN)</h4>
+            <div class="form-grid" style="margin-bottom:0;">
+                <div class="form-group">
+                    <label class="form-label">Motorista y DUI</label>
+                    <input type="text" id="tr-motorista" class="form-control" placeholder="Ej. Juan Pérez - DUI 01234567-8">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Placa del Vehículo</label>
+                    <input type="text" id="tr-placa" class="form-control" placeholder="Ej. P123-456">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Fecha de Traslado</label>
+                    <input type="date" id="tr-fecha" class="form-control">
+                </div>
+            </div>
+        </div>
+
+        <h4 style="font-size:14px;color:#60a5fa;margin:14px 0 12px;">👤 Datos del Receptor (Cliente)</h4>
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Tipo Documento (CAT-022)</label>
+                <select id="r-tipo-doc" class="form-control">
+                    {% for code, label in tipos_doc %}
+                        <option value="{{ code }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Número Documento (sin guiones) *</label>
+                <input type="text" id="r-num-doc" class="form-control" required placeholder="012345678 o NIT 14 dígitos">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Nombre / Razón Social *</label>
+                <input type="text" id="r-nombre" class="form-control" required placeholder="Nombre completo del cliente">
+            </div>
+            <div class="form-group">
+                <label class="form-label">NRC (Obligatorio en CCF 03)</label>
+                <input type="text" id="r-nrc" class="form-control" placeholder="Ej. 1234567">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Código Actividad</label>
+                <input type="text" id="r-cod-act" class="form-control" placeholder="62010">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Descripción Actividad</label>
+                <input type="text" id="r-desc-act" class="form-control" placeholder="Servicios / Comercio">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Departamento</label>
+                <select id="r-depto" class="form-control" onchange="loadRecMunis()">
+                    {% for code, label in departamentos %}
+                        <option value="{{ code }}" {% if code == '06' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Municipio</label>
+                <select id="r-muni" class="form-control"></select>
+            </div>
+            <div class="form-group full-width">
+                <label class="form-label">Dirección Receptor</label>
+                <input type="text" id="r-dir" class="form-control" placeholder="Colonia, calle, ciudad">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Teléfono</label>
+                <input type="text" id="r-tel" class="form-control" placeholder="77778888">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Correo</label>
+                <input type="email" id="r-email" class="form-control" placeholder="cliente@correo.com">
+            </div>
+        </div>
+
+        <h4 style="font-size:14px;color:#60a5fa;margin:14px 0 12px;">📦 Cuerpo del Documento (Ítems)</h4>
+        <div id="items-list" style="display:flex;flex-direction:column;gap:10px;margin-bottom:12px;">
+            <div class="item-row" style="display:grid;grid-template-columns:110px 80px 1fr 120px 44px;gap:8px;">
+                <select class="form-control it-tipo">
+                    <option value="1">1 - Bien</option>
+                    <option value="2">2 - Servicio</option>
+                </select>
+                <input type="number" step="0.01" class="form-control it-qty" value="1" required oninput="recalcTotal()">
+                <input type="text" class="form-control it-desc" placeholder="Descripción del producto o servicio" required>
+                <input type="number" step="0.01" class="form-control it-price" placeholder="P. Unit" required oninput="recalcTotal()">
+                <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove();recalcTotal();">🗑️</button>
+            </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="addItem()">➕ Añadir Ítem</button>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin:22px 0;padding-top:16px;border-top:1px solid var(--border-color);">
+            <span style="font-size:16px;font-weight:600;">TOTAL ESTIMADO:</span>
+            <span id="total-display" style="font-size:26px;font-weight:700;color:var(--color-success);">$0.00</span>
+        </div>
+
+        <button type="submit" id="btn-submit-dte" class="btn btn-success">⚡ Firmar y Transmitir DTE</button>
+    </form>
+</div>
+
+<!-- Modal 503 HACIENDA_UNAVAILABLE -->
+<div class="modal-backdrop" id="contingency-modal">
+    <div class="modal-card" style="text-align:center;">
+        <div style="font-size:38px;margin-bottom:10px;">⚠️</div>
+        <h3 style="margin-bottom:10px;">Ministerio de Hacienda No Disponible (503)</h3>
+        <p style="color:var(--text-secondary);font-size:13.5px;margin-bottom:20px;">
+            La API devolvió <strong>HACIENDA_UNAVAILABLE</strong>. ¿Desea activar el modo de <strong>Contingencia Diferida</strong> ahora para emitir localmente y transmitir automáticamente cuando se restablezca el servicio?
+        </p>
+        <div style="display:flex;gap:12px;justify-content:center;">
+            <button type="button" class="btn btn-danger" onclick="quickStartContingency()">Sí, Activar Contingencia</button>
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('contingency-modal').classList.remove('open')">Cancelar</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ municipios_by_dept|json_script:"municipios-data" }}
+<script>
+const MUNICIPIOS = JSON.parse(document.getElementById('municipios-data').textContent);
+const AMBIENTE = "{{ tenant_details.ambiente|default:'00'|escapejs }}";
+const ESTABLE = "{{ tenant_details.codEstableMH|default:'M001'|escapejs }}";
+const PV = "{{ tenant_details.codPuntoVentaMH|default:'P001'|escapejs }}";
+const CSRF_TOKEN = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+function loadRecMunis() {
+    const d = document.getElementById('r-depto').value;
+    const sel = document.getElementById('r-muni');
+    sel.innerHTML = '';
+    (MUNICIPIOS[d] || []).forEach(m => {
+        const opt = document.createElement('option');
+        opt.value = m.code;
+        opt.textContent = `${m.code} - ${m.name}`;
+        sel.appendChild(opt);
+    });
+}
+loadRecMunis();
+
+function generateControlNumber() {
+    const tipo = document.getElementById('d-tipo').value;
+    const seq = String(Math.floor(Math.random() * 9e14) + 1e14).slice(0, 15);
+    document.getElementById('d-control').value = `DTE-${tipo}-${ESTABLE}${PV}-${seq}`;
+}
+generateControlNumber();
+
+function onDteTypeChange() {
+    const t = document.getElementById('d-tipo').value;
+    document.getElementById('rel-doc-section').style.display = ['04','05','06'].includes(t) ? 'block' : 'none';
+    document.getElementById('trans-section').style.display = (t === '04') ? 'block' : 'none';
+    document.getElementById('fse-renta-group').style.display = (t === '14') ? 'flex' : 'none';
+    if (['03','05','06','07','15'].includes(t)) {
+        document.getElementById('r-tipo-doc').value = '36';
+    }
+    generateControlNumber();
+}
+
+function addItem() {
+    const row = document.createElement('div');
+    row.className = 'item-row';
+    row.style.cssText = 'display:grid;grid-template-columns:110px 80px 1fr 120px 44px;gap:8px;';
+    row.innerHTML = `
+        <select class="form-control it-tipo"><option value="1">1 - Bien</option><option value="2">2 - Servicio</option></select>
+        <input type="number" step="0.01" class="form-control it-qty" value="1" required oninput="recalcTotal()">
+        <input type="text" class="form-control it-desc" placeholder="Descripción del producto o servicio" required>
+        <input type="number" step="0.01" class="form-control it-price" placeholder="P. Unit" required oninput="recalcTotal()">
+        <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove();recalcTotal();">🗑️</button>
+    `;
+    document.getElementById('items-list').appendChild(row);
+}
+
+function recalcTotal() {
+    let total = 0;
+    document.querySelectorAll('#items-list .item-row').forEach(r => {
+        const q = parseFloat(r.querySelector('.it-qty').value) || 0;
+        const p = parseFloat(r.querySelector('.it-price').value) || 0;
+        total += q * p;
+    });
+    document.getElementById('total-display').textContent = `$${total.toFixed(2)}`;
+    return total;
+}
+
+async function submitDte(ev) {
+    ev.preventDefault();
+    const btn = document.getElementById('btn-submit-dte');
+    const fb = document.getElementById('emit-feedback');
+    btn.disabled = true;
+    btn.textContent = '⏳ Procesando...';
+    fb.style.display = 'none';
+
+    const tipo = document.getElementById('d-tipo').value;
+    const numControl = document.getElementById('d-control').value.trim();
+    const codGen = crypto.randomUUID().toUpperCase();
+    const total = recalcTotal();
+
+    const items = [];
+    document.querySelectorAll('#items-list .item-row').forEach((r, i) => {
+        items.push({
+            tipoItem: parseInt(r.querySelector('.it-tipo').value),
+            codigo: `PROD-${i+1}`,
+            descripcion: r.querySelector('.it-desc').value.trim(),
+            cantidad: parseFloat(r.querySelector('.it-qty').value) || 1,
+            uniMedida: 59,
+            precioUni: parseFloat(r.querySelector('.it-price').value) || 0
+        });
+    });
+
+    const rawDte = {
+        identificacion: { ambiente: AMBIENTE, tipoDte: tipo, numeroControl: numControl, codigoGeneracion: codGen },
+        receptor: {
+            tipoDocumento: document.getElementById('r-tipo-doc').value,
+            numDocumento: document.getElementById('r-num-doc').value.trim(),
+            nrc: document.getElementById('r-nrc').value.trim() || null,
+            nombre: document.getElementById('r-nombre').value.trim(),
+            codActividad: document.getElementById('r-cod-act').value.trim() || null,
+            descActividad: document.getElementById('r-desc-act').value.trim() || null,
+            direccion: {
+                catDepartamento: document.getElementById('r-depto').value,
+                catMunicipio: document.getElementById('r-muni').value,
+                texto: document.getElementById('r-dir').value.trim()
+            },
+            telefono: document.getElementById('r-tel').value.trim() || null,
+            correo: document.getElementById('r-email').value.trim() || null
+        },
+        cuerpoDocumento: items,
+        resumen: {
+            condicionOperacion: parseInt(document.getElementById('d-condicion').value),
+            formaPago: document.getElementById('d-forma-pago').value,
+            reteRenta: parseFloat(document.getElementById('d-rete-renta').value) || 0
+        }
+    };
+
+    if (['04','05','06'].includes(tipo) && document.getElementById('rel-num').value.trim()) {
+        rawDte.documentoRelacionado = [{
+            tipoDocumento: document.getElementById('rel-tipo').value,
+            tipoGeneracion: parseInt(document.getElementById('rel-tipo-gen').value),
+            numeroDocumento: document.getElementById('rel-num').value.trim(),
+            fechaEmision: document.getElementById('rel-fecha').value || new Date().toISOString().slice(0, 10)
+        }];
+    }
+    if (tipo === '04') {
+        rawDte.apendice = [
+            { campo: 'transporte_motorista', etiqueta: 'Motorista', valor: document.getElementById('tr-motorista').value || 'N/D' },
+            { campo: 'transporte_placa', etiqueta: 'Placa', valor: document.getElementById('tr-placa').value || 'N/D' },
+            { campo: 'transporte_fecha', etiqueta: 'Fecha Traslado', valor: document.getElementById('tr-fecha').value || new Date().toISOString().slice(0, 10) }
+        ];
+    }
+
+    const wrapper = {
+        rawDteJson: JSON.stringify(rawDte),
+        tipoDte: tipo,
+        numeroControl: numControl,
+        receptorDocumento: rawDte.receptor.numDocumento,
+        receptorNombre: rawDte.receptor.nombre,
+        montoTotal: total
+    };
+
+    try {
+        const resp = await fetch("{% url 'portal:dte_emit' %}", {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify(wrapper)
+        });
+        const data = await resp.json();
+        if (resp.status === 503 && data.errorCode === 'HACIENDA_UNAVAILABLE') {
+            document.getElementById('contingency-modal').classList.add('open');
+        } else if (resp.ok) {
+            fb.className = 'alert alert-success';
+            fb.textContent = '';
+            const titleEl = document.createElement('strong');
+            titleEl.textContent = `DTE procesado (${data.estado || ''})`;
+            fb.appendChild(titleEl);
+
+            const appendDetail = (label, value, isCode = false) => {
+                if (!value) return;
+                fb.appendChild(document.createElement('br'));
+                fb.appendChild(document.createTextNode(`${label}: `));
+                const node = document.createElement(isCode ? 'code' : 'span');
+                node.textContent = String(value);
+                fb.appendChild(node);
+            };
+            appendDetail('Código Generación', data.codigoGeneracion, true);
+            appendDetail('Sello MH', data.selloRecepcion, true);
+            appendDetail('Respuesta MH', data.mensajeRespuesta, false);
+            fb.style.display = 'block';
+            generateControlNumber();
+        } else {
+            fb.className = 'alert alert-error';
+            fb.textContent = data.message || 'Error al emitir DTE.';
+            fb.style.display = 'block';
+        }
+    } catch (err) {
+        fb.className = 'alert alert-error';
+        fb.textContent = 'Error de red: ' + err.message;
+        fb.style.display = 'block';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ Firmar y Transmitir DTE';
+    }
+}
+
+async function quickStartContingency() {
+    const resp = await fetch("{% url 'portal:contingency_quick_start' %}", {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+        body: JSON.stringify({ codigoMotivo: '1', descripcionMotivo: 'No disponibilidad del sistema del MH detectada en portal' })
+    });
+    document.getElementById('contingency-modal').classList.remove('open');
+    const fb = document.getElementById('emit-feedback');
+    if (resp.ok) {
+        fb.className = 'alert alert-warning';
+        fb.textContent = 'Contingencia activada. Presione "Firmar y Transmitir DTE" nuevamente para encolar el documento.';
+    } else {
+        fb.className = 'alert alert-error';
+        fb.textContent = 'No se pudo activar la contingencia.';
+    }
+    fb.style.display = 'block';
+}
+</script>
+{% endblock %}

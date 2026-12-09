@@ -1,0 +1,82 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">⚠️ Estado Actual de Contingencia (Offline / Diferido)</h3>
+    </div>
+
+    {% if active_info.active %}
+        <div class="alert alert-warning" style="margin-bottom:20px;">
+            <strong>EVENTO DE CONTINGENCIA ACTIVO</strong><br>
+            Motivo CAT-005: {{ active_info.eventDetails.codigoMotivo }} — {{ active_info.eventDetails.descripcionMotivo }}<br>
+            Inicio: {{ active_info.eventDetails.fechaInicio }}
+        </div>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="stop">
+            <button type="submit" class="btn btn-success">✅ Finalizar Contingencia y Disparar Transmisión en Lote (Celery)</button>
+        </form>
+    {% else %}
+        <div class="alert alert-success" style="margin-bottom:20px;">
+            Operación normal en línea. Los documentos se transmiten en tiempo real al Ministerio de Hacienda.
+        </div>
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="start">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Motivo de Contingencia (CAT-005)</label>
+                    <select name="codigo_motivo" class="form-control">
+                        {% for code, label in motivos %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Descripción Detallada *</label>
+                    <input type="text" name="descripcion_motivo" class="form-control" required placeholder="Ej. Pérdida de conectividad de internet en sucursal">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-danger">⚠️ Activar Evento de Contingencia</button>
+        </form>
+    {% endif %}
+</div>
+
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">📜 Historial de Eventos de Contingencia</h3>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Motivo</th>
+                    <th>Descripción</th>
+                    <th>Inicio</th>
+                    <th>Fin</th>
+                    <th>Estado</th>
+                    <th>Sello MH</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ev in history %}
+                <tr>
+                    <td>CAT-005 ({{ ev.codigoMotivo }})</td>
+                    <td>{{ ev.descripcionMotivo }}</td>
+                    <td>{{ ev.fechaInicio }}</td>
+                    <td>{{ ev.fechaFin|default:"Activo" }}</td>
+                    <td>
+                        {% if ev.estado == "Transmitido" %}<span class="badge badge-success">{{ ev.estado }}</span>
+                        {% elif ev.estado == "Pendiente" %}<span class="badge badge-warning">{{ ev.estado }}</span>
+                        {% else %}<span class="badge badge-danger">{{ ev.estado }}</span>{% endif %}
+                    </td>
+                    <td><code style="font-size:11px;">{{ ev.selloRecepcionContingencia|default:"—" }}</code></td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" style="text-align:center;color:var(--text-secondary);">No se han registrado eventos de contingencia.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

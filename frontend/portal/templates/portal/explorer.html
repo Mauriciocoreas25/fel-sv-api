@@ -1,0 +1,276 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">🔍 Explorador de Documentos Tributarios</h3>
+        <a href="{% url 'portal:explorer' %}" class="btn btn-secondary btn-sm">🔄 Recargar</a>
+    </div>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Fecha</th>
+                    <th>Tipo</th>
+                    <th>No. Control / Código Gen.</th>
+                    <th>Receptor</th>
+                    <th>Monto</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in dtes %}
+                <tr>
+                    <td style="font-size:12px;">{{ d.fechaEmision|slice:":19" }}</td>
+                    <td><span class="badge badge-info">{{ d.tipoDte }}</span></td>
+                    <td>
+                        <strong>{{ d.numeroControl|default:"N/A (Evento)" }}</strong><br>
+                        <small style="color:var(--text-secondary);">{{ d.codigoGeneracion }}</small>
+                    </td>
+                    <td>
+                        {{ d.receptorNombre }}<br>
+                        <small style="color:var(--text-secondary);">{{ d.receptorDocumento }}</small>
+                        {% if d.emailEnviadoAt %}<br><span class="badge badge-success" style="font-size:10px;">📧 Enviado a {{ d.emailDestinatario }}</span>{% endif %}
+                    </td>
+                    <td>${{ d.montoTotal }}</td>
+                    <td>
+                        {% if d.estado == "Transmitido" %}<span class="badge badge-success">{{ d.estado }}</span>
+                        {% elif d.estado == "Contingencia_Pendiente" %}<span class="badge badge-warning">{{ d.estado }}</span>
+                        {% elif d.estado == "Invalidado" %}<span class="badge badge-muted">{{ d.estado }}</span>
+                        {% else %}<span class="badge badge-danger" title="{{ d.mensajeRespuesta|default:'' }}">{{ d.estado }}</span>{% endif %}
+                    </td>
+                    <td style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <a href="{% url 'portal:dte_download' d.id 'pdf' %}" target="_blank" class="btn btn-secondary btn-sm">📄 PDF</a>
+                        <a href="{% url 'portal:dte_download' d.id 'ticket' %}" target="_blank" class="btn btn-secondary btn-sm">🧾 Ticket</a>
+                        <a href="{% url 'portal:dte_download' d.id 'json' %}" target="_blank" class="btn btn-secondary btn-sm">{} JSON</a>
+                        <button type="button" class="btn btn-primary btn-sm btn-open-email"
+                            data-dte-id="{{ d.id }}"
+                            data-email="{{ d.emailDestinatario|default:'' }}">
+                            📧 Enviar
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm btn-copy-public"
+                            data-dte-id="{{ d.id }}">
+                            🔗 Enlace
+                        </button>
+                        {% if d.estado == "Transmitido" and can_manage_sensitive_ops %}
+                            <button type="button" class="btn btn-danger btn-sm btn-open-inv"
+                                data-dte-id="{{ d.id }}"
+                                data-rec-nom="{{ d.receptorNombre }}"
+                                data-rec-doc="{{ d.receptorDocumento }}">
+                                ❌ Invalidar
+                            </button>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="7" style="text-align:center;color:var(--text-secondary);">No hay documentos emitidos.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Modal Envío de Correo (JSON + PDF) -->
+<div class="modal-backdrop" id="email-modal">
+    <div class="modal-card" style="max-width:480px;">
+        <h3 style="margin-bottom:10px;">📧 Enviar DTE por Correo (JSON + PDF)</h3>
+        <div id="email-feedback" style="display:none;margin-bottom:12px;"></div>
+        <form id="email-form">
+            <input type="hidden" id="email-dte-id">
+            <div class="form-group" style="margin-bottom:14px;">
+                <label class="form-label">Correo del Receptor (dejar vacío para usar el del DTE)</label>
+                <input type="email" id="email-target" class="form-control" placeholder="cliente@correo.com">
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" class="btn btn-secondary" id="btn-close-email">Cancelar</button>
+                <button type="submit" class="btn btn-primary" id="btn-confirm-email">Enviar Adjuntos</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Enlaces Públicos HMAC -->
+<div class="modal-backdrop" id="public-link-modal">
+    <div class="modal-card" style="max-width:560px;">
+        <h3 style="margin-bottom:10px;">🔗 Enlaces Públicos de Autogestión (Normativa Sec. 11)</h3>
+        <p style="color:var(--text-secondary);font-size:12.5px;margin-bottom:12px;">
+            Comparta estos enlaces firmados con clientes que no proporcionen correo electrónico para que descarguen su PDF y JSON oficial:
+        </p>
+        <div class="form-group" style="margin-bottom:10px;">
+            <label class="form-label">PDF (Representación Gráfica)</label>
+            <input type="text" id="pub-pdf-url" class="form-control" readonly>
+        </div>
+        <div class="form-group" style="margin-bottom:16px;">
+            <label class="form-label">JSON Oficial (con firma y sello MH)</label>
+            <input type="text" id="pub-json-url" class="form-control" readonly>
+        </div>
+        <div style="display:flex;justify-content:flex-end;">
+            <button type="button" class="btn btn-secondary" id="btn-close-pub">Cerrar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Invalidación -->
+<div class="modal-backdrop" id="inv-modal">
+    <div class="modal-card">
+        <h3 style="margin-bottom:10px;">❌ Invalidar / Anular DTE ante Hacienda</h3>
+        <div id="inv-feedback" style="display:none;margin-bottom:12px;"></div>
+        <form id="inv-form" onsubmit="submitInvalidation(event)">
+            {% csrf_token %}
+            <input type="hidden" id="inv-dte-id">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label">Tipo Anulación (CAT-024)</label>
+                    <select id="inv-tipo" class="form-control">
+                        {% for code, label in tipos_anulacion %}
+                            <option value="{{ code }}">{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">DTE Reemplazo (UUID opcional)</label>
+                    <input type="text" id="inv-reemplazo" class="form-control" placeholder="UUID sustituto si aplica">
+                </div>
+                <div class="form-group full-width">
+                    <label class="form-label">Motivo de Anulación (mín. 15 caracteres) *</label>
+                    <input type="text" id="inv-motivo" class="form-control" required minlength="15">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Responsable Emisor *</label>
+                    <input type="text" id="inv-resp-nom" class="form-control" required value="{{ tenant_details.nombreResponsable|default:'' }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Doc. Responsable *</label>
+                    <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;">
+                        <select id="inv-resp-td" class="form-control">
+                            {% for code, label in tipos_doc %}
+                                <option value="{{ code }}" {% if tenant_details.tipoDocResponsable == code %}selected{% endif %}>{{ code }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" id="inv-resp-nd" class="form-control" required value="{{ tenant_details.numeroDocResponsable|default:'' }}">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Solicitante (Receptor) *</label>
+                    <input type="text" id="inv-sol-nom" class="form-control" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Doc. Solicitante *</label>
+                    <div style="display:grid;grid-template-columns:90px 1fr;gap:8px;">
+                        <select id="inv-sol-td" class="form-control">
+                            {% for code, label in tipos_doc %}
+                                <option value="{{ code }}">{{ code }}</option>
+                            {% endfor %}
+                        </select>
+                        <input type="text" id="inv-sol-nd" class="form-control" required>
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" class="btn btn-secondary" onclick="document.getElementById('inv-modal').classList.remove('open')">Cancelar</button>
+                <button type="submit" class="btn btn-danger">Confirmar Anulación</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CSRF_TOKEN = document.querySelector('#inv-form [name=csrfmiddlewaretoken]').value;
+
+function openInvalidationModal(dteId, recNom, recDoc) {
+    document.getElementById('inv-dte-id').value = dteId;
+    document.getElementById('inv-sol-nom').value = recNom;
+    const cleanDoc = (recDoc || '').replace(/-/g, '').trim();
+    document.getElementById('inv-sol-nd').value = cleanDoc;
+    document.getElementById('inv-sol-td').value = cleanDoc.length === 14 ? '36' : '13';
+    document.getElementById('inv-feedback').style.display = 'none';
+    document.getElementById('inv-modal').classList.add('open');
+}
+
+document.querySelectorAll('.btn-open-inv').forEach(btn => {
+    btn.addEventListener('click', () => {
+        openInvalidationModal(btn.dataset.dteId, btn.dataset.recNom, btn.dataset.recDoc);
+    });
+});
+
+document.querySelectorAll('.btn-open-email').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.getElementById('email-dte-id').value = btn.dataset.dteId;
+        document.getElementById('email-target').value = btn.dataset.email || '';
+        document.getElementById('email-feedback').style.display = 'none';
+        document.getElementById('email-modal').classList.add('open');
+    });
+});
+document.getElementById('btn-close-email').addEventListener('click', () => {
+    document.getElementById('email-modal').classList.remove('open');
+});
+document.getElementById('email-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const dteId = document.getElementById('email-dte-id').value;
+    const email = document.getElementById('email-target').value.trim();
+    const fb = document.getElementById('email-feedback');
+    const resp = await fetch(`/dtes/${dteId}/send-email/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+        body: JSON.stringify({ email: email || null })
+    });
+    const data = await resp.json();
+    if (resp.ok && data.sent) {
+        fb.className = 'alert alert-success';
+        fb.textContent = 'Correo enviado exitosamente a ' + (data.recipient || '');
+    } else {
+        fb.className = 'alert alert-error';
+        fb.textContent = data.error || data.message || 'No se pudo enviar el correo.';
+    }
+    fb.style.display = 'block';
+});
+
+document.querySelectorAll('.btn-copy-public').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        const dteId = btn.dataset.dteId;
+        const resp = await fetch(`/dtes/${dteId}/public-link/`);
+        if (resp.ok) {
+            const data = await resp.json();
+            document.getElementById('pub-pdf-url').value = data.pdfUrl || '';
+            document.getElementById('pub-json-url').value = data.jsonUrl || '';
+            document.getElementById('public-link-modal').classList.add('open');
+        }
+    });
+});
+document.getElementById('btn-close-pub').addEventListener('click', () => {
+    document.getElementById('public-link-modal').classList.remove('open');
+});
+
+async function submitInvalidation(ev) {
+    ev.preventDefault();
+    const fb = document.getElementById('inv-feedback');
+    const payload = {
+        dteId: document.getElementById('inv-dte-id').value,
+        tipoAnulacion: parseInt(document.getElementById('inv-tipo').value),
+        motivoAnulacion: document.getElementById('inv-motivo').value.trim(),
+        nombreResponsable: document.getElementById('inv-resp-nom').value.trim(),
+        tipDocResponsable: document.getElementById('inv-resp-td').value,
+        numDocResponsable: document.getElementById('inv-resp-nd').value.trim(),
+        nombreSolicita: document.getElementById('inv-sol-nom').value.trim(),
+        tipDocSolicita: document.getElementById('inv-sol-td').value,
+        numDocSolicita: document.getElementById('inv-sol-nd').value.trim(),
+        codigoGeneracionR: document.getElementById('inv-reemplazo').value.trim() || null
+    };
+    const resp = await fetch("{% url 'portal:dte_invalidate' %}", {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+        body: JSON.stringify(payload)
+    });
+    const data = await resp.json();
+    if (resp.ok && data.estado === 'Transmitido') {
+        window.location.reload();
+    } else {
+        fb.className = 'alert alert-error';
+        fb.textContent = data.mensajeRespuesta || data.message || 'No se pudo invalidar el DTE.';
+        fb.style.display = 'block';
+    }
+}
+</script>
+{% endblock %}

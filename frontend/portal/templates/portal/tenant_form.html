@@ -1,0 +1,143 @@
+{% extends "portal/base.html" %}
+{% block content %}
+<div class="glass-card">
+    <div class="card-header">
+        <h3 class="card-title">{{ page_title }}</h3>
+        <a href="{% url 'portal:tenants_list' %}" class="btn btn-secondary btn-sm">← Volver</a>
+    </div>
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="form-grid">
+            <div class="form-group">
+                <label class="form-label">Razón Social / Nombre Emisor *</label>
+                <input type="text" name="nombre_emisor" class="form-control" required value="{{ tenant.nombreEmisor|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Nombre Comercial</label>
+                <input type="text" name="nombre_comercial" class="form-control" value="{{ tenant.nombreComercial|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">NIT Emisor (sin guiones) *</label>
+                <input type="text" name="nit" class="form-control" required value="{{ tenant.nit|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">NRC Emisor *</label>
+                <input type="text" name="nrc" class="form-control" required value="{{ tenant.nrc|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Código Actividad (CAT-019) *</label>
+                <input type="text" name="cod_actividad" class="form-control" required value="{{ tenant.codActividad|default:'62010' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Descripción Actividad *</label>
+                <input type="text" name="desc_actividad" class="form-control" required value="{{ tenant.descActividad|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Departamento (CAT-012) *</label>
+                <select name="cat_departamento" id="t-depto" class="form-control" required onchange="loadMunis()">
+                    {% for code, label in departamentos %}
+                        <option value="{{ code }}" {% if tenant.catDepartamento == code or not tenant.catDepartamento and code == '06' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Municipio (CAT-013) *</label>
+                <select name="cat_municipio" id="t-muni" class="form-control" required></select>
+            </div>
+            <div class="form-group full-width">
+                <label class="form-label">Dirección Detallada *</label>
+                <input type="text" name="direccion_texto" class="form-control" required value="{{ tenant.direccionTexto|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Ambiente MH</label>
+                <select name="ambiente" class="form-control">
+                    <option value="00" {% if tenant.ambiente != '01' %}selected{% endif %}>00 - Pruebas (Sandbox)</option>
+                    <option value="01" {% if tenant.ambiente == '01' %}selected{% endif %}>01 - Producción (MH)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Modalidad Comercial</label>
+                <select name="canal_comercial" class="form-control">
+                    {% for code, label in canales %}
+                        <option value="{{ code }}" {% if tenant.canalComercial == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Tipo Establecimiento (CAT-009)</label>
+                <select name="tipo_establecimiento" class="form-control">
+                    <option value="01" {% if tenant.tipoEstablecimiento == '01' %}selected{% endif %}>01 - Sucursal</option>
+                    <option value="02" {% if tenant.tipoEstablecimiento == '02' %}selected{% endif %}>02 - Casa Matriz</option>
+                    <option value="04" {% if tenant.tipoEstablecimiento == '04' %}selected{% endif %}>04 - Bodega</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Cod. Establecimiento MH</label>
+                <input type="text" name="cod_estable_mh" class="form-control" value="{{ tenant.codEstableMH|default:'M001' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Punto de Venta MH</label>
+                <input type="text" name="cod_punto_venta_mh" class="form-control" value="{{ tenant.codPuntoVentaMH|default:'P001' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Teléfono *</label>
+                <input type="text" name="telefono" class="form-control" required value="{{ tenant.telefono|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Correo *</label>
+                <input type="email" name="correo" class="form-control" required value="{{ tenant.correo|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Nombre Responsable (Contingencia/Anulación)</label>
+                <input type="text" name="nombre_responsable" class="form-control" value="{{ tenant.nombreResponsable|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Tipo Doc. Responsable</label>
+                <select name="tipo_doc_responsable" class="form-control">
+                    {% for code, label in tipos_doc %}
+                        <option value="{{ code }}" {% if tenant.tipoDocResponsable == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Número Doc. Responsable</label>
+                <input type="text" name="numero_doc_responsable" class="form-control" value="{{ tenant.numeroDocResponsable|default:'' }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Contraseña Certificado {% if mode == 'create' %}*{% else %}(opcional para rotar){% endif %}</label>
+                <input type="password" name="certificado_password" class="form-control" {% if mode == 'create' %}required{% endif %}>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Clave API Hacienda {% if mode == 'create' %}*{% else %}(opcional para rotar){% endif %}</label>
+                <input type="password" name="api_password" class="form-control" {% if mode == 'create' %}required{% endif %}>
+            </div>
+            <div class="form-group full-width">
+                <label class="form-label">Certificado de Firma (.crt XML MH / .p12 / .pfx) {% if mode == 'create' %}*{% else %}(opcional){% endif %}</label>
+                <input type="file" name="cert_file" class="form-control" accept=".crt,.p12,.pfx,.xml" {% if mode == 'create' %}required{% endif %}>
+            </div>
+        </div>
+        <button type="submit" class="btn btn-primary">💾 Guardar y Cifrar Credenciales</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ municipios_by_dept|json_script:"municipios-data" }}
+<script>
+    const MUNICIPIOS = JSON.parse(document.getElementById('municipios-data').textContent);
+    const CURRENT_MUNI = "{{ tenant.catMunicipio|default:'0614'|escapejs }}";
+    function loadMunis() {
+        const dept = document.getElementById('t-depto').value;
+        const select = document.getElementById('t-muni');
+        select.innerHTML = '';
+        (MUNICIPIOS[dept] || []).forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m.code;
+            opt.textContent = `${m.code} - ${m.name}`;
+            if (m.code === CURRENT_MUNI) opt.selected = true;
+            select.appendChild(opt);
+        });
+    }
+    loadMunis();
+</script>
+{% endblock %}

@@ -297,11 +297,19 @@ if (formEret) {
             });
             const data = await resp.json();
             if (resp.ok) {
-                showFeedback('success', 'Evento de Retorno (18) procesado: ' + (data.estado || ''), [
-                    ['Código Generación', data.codigoGeneracion],
-                    ['Sello MH', data.selloRecepcion],
-                    ['Respuesta', data.mensajeRespuesta]
-                ]);
+                const isAccepted = data.estado === 'Transmitido' || data.estado === 'Contingencia_Pendiente';
+                showFeedback(
+                    isAccepted ? 'success' : 'error',
+                    isAccepted
+                        ? 'Evento de Retorno (18) ' + data.estado
+                        : 'Evento de Retorno (18) RECHAZADO por Hacienda',
+                    [
+                        ['Estado', data.estado],
+                        ['Código Generación', data.codigoGeneracion],
+                        ['Sello MH', data.selloRecepcion],
+                        ['Respuesta MH', data.mensajeRespuesta]
+                    ]
+                );
             } else {
                 showFeedback('error', data.message || 'Error emitiendo Evento de Retorno.', []);
             }
@@ -340,11 +348,19 @@ if (formEop) {
             });
             const data = await resp.json();
             if (resp.ok) {
-                showFeedback('success', 'Evento de Operaciones Especiales (17) procesado: ' + (data.estado || ''), [
-                    ['Código Generación', data.codigoGeneracion],
-                    ['Sello MH', data.selloRecepcion],
-                    ['Respuesta', data.mensajeRespuesta]
-                ]);
+                const isAccepted = data.estado === 'Transmitido' || data.estado === 'Contingencia_Pendiente';
+                showFeedback(
+                    isAccepted ? 'success' : 'error',
+                    isAccepted
+                        ? 'Evento de Operaciones Especiales (17) ' + data.estado
+                        : 'Evento de Operaciones Especiales (17) RECHAZADO por Hacienda',
+                    [
+                        ['Estado', data.estado],
+                        ['Código Generación', data.codigoGeneracion],
+                        ['Sello MH', data.selloRecepcion],
+                        ['Respuesta MH', data.mensajeRespuesta]
+                    ]
+                );
             } else {
                 showFeedback('error', data.message || 'Error emitiendo EOP.', []);
             }

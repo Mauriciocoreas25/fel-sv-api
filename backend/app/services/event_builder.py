@@ -88,6 +88,9 @@ def build_eop_json(
         item_tributos = raw.get("tributos") or None
         if isinstance(item_tributos, list) and len(item_tributos) == 0:
             item_tributos = None
+        # Normativa DTE 2.0 (EOP 17): si hay ventaGravada > 0, aplica IVA 13% ("20") obligatorio en ítem y resumen
+        if item_tributos is None and venta_gravada > 0:
+            item_tributos = ["20"]
 
         cuerpo.append(
             {
@@ -119,24 +122,22 @@ def build_eop_json(
         if item_tributos:
             for cod_trib in item_tributos:
                 if cod_trib == "20" and venta_gravada > 0:
-                    prev_desc, prev_val = tributos_totals.get(
-                        "20", ("Impuesto al Valor Agregado", 0.0)
+                    prev_desc, prev_base = tributos_totals.get(
+                        "20", ("Impuesto al Valor Agregado 13%", 0.0)
                     )
-                    tributos_totals["20"] = (prev_desc, round(prev_val + venta_gravada * 0.13, 2))
+                    tributos_totals["20"] = (prev_desc, round(prev_base + venta_gravada, 2))
 
     total_no_suj = round(sum_no_suj, 2)
     total_exenta = round(sum_exenta, 2)
     total_gravada = round(sum_gravada, 2)
     sub_total = round(total_no_suj + total_exenta + total_gravada, 2)
-    resumen_tributos = (
-        [
-            {"codigo": k, "descripcion": desc, "valor": val}
-            for k, (desc, val) in tributos_totals.items()
-            if val > 0
-        ]
-        if tributos_totals
-        else None
-    )
+    resumen_tributos_list = []
+    for k, (desc, base_grav) in tributos_totals.items():
+        if k == "20" and base_grav > 0:
+            val_iva = round(base_grav * 0.13, 2)
+            if val_iva > 0:
+                resumen_tributos_list.append({"codigo": k, "descripcion": desc, "valor": val_iva})
+    resumen_tributos = resumen_tributos_list or None
     tributos_sum = round(sum(t["valor"] for t in (resumen_tributos or [])), 2)
     total_evento = round(sub_total + tributos_sum, 2)
 

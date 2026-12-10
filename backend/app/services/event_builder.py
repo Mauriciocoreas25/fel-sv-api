@@ -234,6 +234,10 @@ def build_eret_json(
             f"Tipo de documento relacionado '{origin_tipo_doc}' no permitido para ERET (solo '01' FE, '11' FEX o '14' FSE)."
         )
 
+    gen_code = (codigo_generacion or str(uuid.uuid4())).upper()
+    now_sv = el_salvador_now()
+    today_sv_str = now_sv.strftime("%Y-%m-%d")
+
     doc_rel_formatted: list[dict[str, str]] = []
     for d in documentos_relacionados:
         cod_ref = str(d.get("codigoGeneracion") or "").upper().strip()
@@ -242,6 +246,10 @@ def build_eret_json(
             raise DomainValidationError(
                 "Cada documento relacionado en ERET debe incluir 'codigoGeneracion' y 'fechaEmision'."
             )
+        # Protección UTC vs El Salvador (UTC-6): si el POS envía fecha UTC (+1 día después de las 18:00 SV),
+        # ajustar a fecha local SV para evitar rechazo MH '[identificacion.fecEmi] FECHA NO ES CORRECTA'.
+        if len(fec_ref) == 10 and fec_ref > today_sv_str:
+            fec_ref = today_sv_str
         doc_rel_formatted.append(
             {
                 "tipoDocumento": origin_tipo_doc,
@@ -251,8 +259,6 @@ def build_eret_json(
         )
 
     default_ref_codgen = doc_rel_formatted[0]["codigoGeneracion"]
-    gen_code = (codigo_generacion or str(uuid.uuid4())).upper()
-    now_sv = el_salvador_now()
 
     tipo_modelo = 1
     tipo_operacion = 1

@@ -191,24 +191,36 @@ def build_full_dte_json(
     # 2. Documento Relacionado (en DTE 2.0 aplica para 01, 03, 04, 05, 06 y 11 FEX v3)
     raw_doc_rel = root.get("documentoRelacionado")
     related_doc_num: str | None = None
+    related_doc_tipo: str | None = None
+    today_sv_str = now_sv.strftime("%Y-%m-%d")
+    uuid_pattern = re.compile(r"^[A-F0-9]{8}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{12}$")
     if tipo_dte not in ("07", "14", "15"):
         if isinstance(raw_doc_rel, list) and len(raw_doc_rel) > 0:
             doc_rel_list = []
             for item in raw_doc_rel:
+                r_num_doc = str(item.get("numeroDocumento") or "").strip()
                 r_tipo_gen = item.get("tipoGeneracion")
                 if r_tipo_gen is None:
                     r_tipo_gen = item.get("tipoDocRelacionado", 1)
-                r_fecha = item.get("fechaEmision") or item.get("fechaGeneracion")
+                # Si numeroDocumento es UUID v4 (36 chars), en MH siempre corresponde a tipoGeneracion=2 (Electrónico)
+                if uuid_pattern.match(r_num_doc.upper()):
+                    r_num_doc = r_num_doc.upper()
+                    r_tipo_gen = 2
+                r_fecha = str(item.get("fechaEmision") or item.get("fechaGeneracion") or today_sv_str).strip()
+                # Protección UTC vs El Salvador (UTC-6): un documento relacionado nunca puede tener fecha futura
+                if re.match(r"^\d{4}-\d{2}-\d{2}$", r_fecha) and r_fecha > today_sv_str:
+                    r_fecha = today_sv_str
                 doc_rel_list.append(
                     {
                         "tipoDocumento": item.get("tipoDocumento"),
                         "tipoGeneracion": int(r_tipo_gen),
-                        "numeroDocumento": item.get("numeroDocumento"),
+                        "numeroDocumento": r_num_doc,
                         "fechaEmision": r_fecha,
                     }
                 )
             dte_obj["documentoRelacionado"] = doc_rel_list
             related_doc_num = doc_rel_list[0].get("numeroDocumento")
+            related_doc_tipo = str(doc_rel_list[0].get("tipoDocumento") or "").strip() or None
         else:
             dte_obj["documentoRelacionado"] = None
 
@@ -608,7 +620,10 @@ def build_full_dte_json(
                 "tributos": None,
             }
         if tipo_dte in ("05", "06"):
-            # NC/ND v4: totalIva = IVA 13%, ivaRete = IVA retenido
+            # Normativa DTE 2.0 Anexo IV (Campos 96 y 100):
+            # - Cuando ajusta CCF (03): IVA 13% va en tributos=["20"] y totalIva DEBE ser 0.0
+            # - Cuando ajusta CRE (07): tributos=None y totalIva = IVA 13%
+            is_cre_ref = related_doc_tipo == "07"
             return {
                 "numItem": num_item,
                 "tipoItem": tipo_item,
@@ -623,10 +638,10 @@ def build_full_dte_json(
                 "ventaNoSuj": 0.0,
                 "ventaExenta": 0.0,
                 "ventaGravada": venta_gravada,
-                "tributos": ["20"] if es_gravada else None,
+                "tributos": None if is_cre_ref else (["20"] if es_gravada else None),
                 "noGravado": 0.0,
                 "ivaPerci": 0.0,
-                "totalIva": iva13_item,
+                "totalIva": iva13_item if is_cre_ref else 0.0,
                 "ivaRete": iva_rete_item,
             }
         if tipo_dte == "03":
@@ -957,6 +972,10 @@ def build_full_dte_json(
             "observaciones": res_el.get("observaciones"),
         }
     elif tipo_dte in ("05", "06"):
+        # Normativa DTE 2.0 Anexo IV (Campos 100, 144, 146, 150):
+        # - Ajuste sobre CCF (03): tributos=[{"codigo":"20",...}], totalIva=0.0, codigoRetencionMH=None
+        # - Ajuste sobre CRE (07): tributos=None, totalIva=sum(item.totalIva), montoTotalOperacion=ivaRete
+        is_cre_ref = related_doc_tipo == "07"
         total_gravada_in = sub_total
         tributo_iva13 = round(total_gravada_in * 0.13, 2)
         total_iva_rete = round(
@@ -965,14 +984,16 @@ def build_full_dte_json(
         )
         if not math.isfinite(total_iva_rete) or total_iva_rete < 0:
             raise DomainValidationError("ivaRete no puede ser negativo.")
-        nc_total = round(total_gravada_in + tributo_iva13 - total_iva_rete, 2)
-        nc_res: dict[str, Any] = {
-            "totalNoSuj": 0.0,
-            "totalExenta": 0.0,
-            "totalGravada": total_gravada_in,
-            "subTotalVentas": total_gravada_in,
-            "totalDescu": 0.0,
-            "tributos": (
+        if is_cre_ref:
+            nc_monto_op = total_iva_rete
+            nc_total = total_iva_rete
+            nc_tributos = None
+            nc_total_iva = tributo_iva13
+            nc_cod_ret = res_el.get("codigoRetencionMH") or "22"
+        else:
+            nc_monto_op = round(total_gravada_in + tributo_iva13, 2)
+            nc_total = round(nc_monto_op - total_iva_rete, 2)
+            nc_tributos = (
                 [
                     {
                         "codigo": "20",
@@ -982,17 +1003,26 @@ def build_full_dte_json(
                 ]
                 if tributo_iva13 > 0
                 else None
-            ),
-            "montoTotalOperacion": round(total_gravada_in + tributo_iva13, 2),
+            )
+            nc_total_iva = 0.0
+            nc_cod_ret = None
+        nc_res: dict[str, Any] = {
+            "totalNoSuj": 0.0,
+            "totalExenta": 0.0,
+            "totalGravada": total_gravada_in,
+            "subTotalVentas": total_gravada_in,
+            "totalDescu": 0.0,
+            "tributos": nc_tributos,
+            "montoTotalOperacion": nc_monto_op,
             "ivaPerci": 0.0,
-            "totalIva": tributo_iva13,
+            "totalIva": nc_total_iva,
             "ivaRete": total_iva_rete,
             "totalNoGravado": 0.0,
             "totalPagar": nc_total,
             "totalLetras": number_to_words(nc_total),
             "condicionOperacion": condicion_operacion,
             "observaciones": res_el.get("observaciones"),
-            "codigoRetencionMH": res_el.get("codigoRetencionMH"),
+            "codigoRetencionMH": nc_cod_ret,
         }
         if tipo_dte == "06":
             nc_res["numPagoElectronico"] = res_el.get("numPagoElectronico")

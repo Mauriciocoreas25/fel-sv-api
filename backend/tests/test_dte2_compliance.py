@@ -202,8 +202,14 @@ def test_all_dte2_document_types_validate_against_official_mh_schemas(crypto_art
             )
         )
         assert doc["identificacion"]["version"] == 4
-        assert doc["cuerpoDocumento"][0]["totalIva"] == 13.0
-        assert doc["resumen"]["totalIva"] == 13.0
+        # Normativa DTE 2.0 Anexo IV (Campos 100 y 146): al ajustar CCF (03),
+        # el IVA 13% va en tributos ("20") y totalIva DEBE ser 0.0.
+        assert doc["cuerpoDocumento"][0]["totalIva"] == 0.0
+        assert doc["resumen"]["totalIva"] == 0.0
+        assert doc["resumen"]["tributos"] == [
+            {"codigo": "20", "descripcion": "Impuesto al Valor Agregado", "valor": 13.0}
+        ]
+        assert doc["resumen"]["codigoRetencionMH"] is None
         validate_mh_payload(tipo, doc)
 
     # 4. 07 Comprobante de Retención v2 (fe-cr-v2.json)
@@ -613,3 +619,64 @@ def test_ccf_receptor_2digit_municipio_resolves_valid_cat008_distrito(crypto_art
     assert ccf["receptor"]["direccion"]["municipio"] == "22"
     assert ccf["receptor"]["direccion"]["distrito"] == "17"
     validate_mh_payload("03", ccf)
+
+
+def test_eret_and_nd_clamp_future_utc_related_fecha_emision(crypto_artifacts):
+    """Regresión MH: si el POS envía fechaEmision en UTC (+1 día después de las 18:00 SV),
+    ni ERET (18) ni ND (06) deben emitir un documentoRelacionado con fecha futura respecto a fecEmi SV."""
+    tenant = build_sample_tenant(crypto_artifacts)
+    ref_uuid = str(uuid.uuid4()).upper()
+
+    eret_json, _, _ = build_eret_json(
+        tenant=tenant,
+        documentos_relacionados=[
+            {"tipoDocumento": "01", "codigoGeneracion": ref_uuid, "fechaEmision": "2099-12-31"}
+        ],
+        items=[{"descripcion": "Devolucion cemento", "cantidad": 1, "precioUni": 9.50}],
+    )
+    eret = json.loads(eret_json)
+    assert eret["documentoRelacionado"][0]["fechaEmision"] == eret["identificacion"]["fecEmi"]
+    validate_mh_payload("18", eret)
+
+    nd = json.loads(
+        build_full_dte_json(
+            json.dumps(
+                {
+                    "identificacion": {
+                        "ambiente": "00",
+                        "tipoDte": "06",
+                        "numeroControl": _num_control("06"),
+                        "codigoGeneracion": str(uuid.uuid4()).upper(),
+                    },
+                    "documentoRelacionado": [
+                        {
+                            "tipoDocumento": "03",
+                            "tipoGeneracion": 1,  # UUID debe autocorregirse a 2 (Electrónico)
+                            "numeroDocumento": ref_uuid,
+                            "fechaEmision": "2099-12-31",
+                        }
+                    ],
+                    "receptor": {
+                        "tipoDocumento": "36",
+                        "numDocumento": "12170410721021",
+                        "nrc": "1135843",
+                        "nombre": "CLIENTE CONTRIBUYENTE",
+                        "direccion": {"departamento": "12", "municipio": "22", "complemento": "San Miguel"},
+                    },
+                    "cuerpoDocumento": [
+                        {"tipoItem": 1, "descripcion": "Pintura", "cantidad": 1, "precioUni": 17.48, "ventaGravada": 17.48}
+                    ],
+                }
+            ),
+            tenant,
+            "12170410721021",
+            "CLIENTE CONTRIBUYENTE",
+            Decimal("19.75"),
+        )
+    )
+    assert nd["documentoRelacionado"][0]["tipoGeneracion"] == 2
+    assert nd["documentoRelacionado"][0]["fechaEmision"] == nd["identificacion"]["fecEmi"]
+    assert nd["cuerpoDocumento"][0]["totalIva"] == 0.0
+    assert nd["resumen"]["totalIva"] == 0.0
+    assert nd["resumen"]["tributos"][0]["valor"] == 2.27
+    validate_mh_payload("06", nd)

@@ -132,9 +132,33 @@ class Dte2EventService:
         active_contingencia = cont_res.scalars().first()
         es_contingencia = active_contingencia is not None
 
+        # Normalizar fechaEmision contra el DTE original almacenado en BD (si existe) para evitar desfases UTC del POS
+        normalized_docs_rel: list[dict[str, Any]] = []
+        for doc_rel in documentos_relacionados:
+            doc_copy = dict(doc_rel)
+            ref_code = str(doc_copy.get("codigoGeneracion") or "").upper().strip()
+            if ref_code:
+                orig_res = await db.execute(
+                    select(Dte.dte_json_original).where(
+                        Dte.tenant_id == tenant.id,
+                        Dte.codigo_generacion == ref_code,
+                    )
+                )
+                orig_json_str = orig_res.scalar_one_or_none()
+                if orig_json_str:
+                    try:
+                        import json as _json
+
+                        orig_fec = (_json.loads(orig_json_str).get("identificacion") or {}).get("fecEmi")
+                        if orig_fec:
+                            doc_copy["fechaEmision"] = str(orig_fec)
+                    except Exception:
+                        pass
+            normalized_docs_rel.append(doc_copy)
+
         event_json, gen_code, total_pagar = build_eret_json(
             tenant=tenant,
-            documentos_relacionados=documentos_relacionados,
+            documentos_relacionados=normalized_docs_rel,
             items=items,
             documento_receptor=documento_receptor,
             active_contingencia=active_contingencia,

@@ -358,6 +358,9 @@ def test_eret_and_eop_builders_validate_against_official_schemas(crypto_artifact
     eop_obj = json.loads(eop_json)
     assert eop_obj["identificacion"]["tipoEvento"] == "17"
     assert eop_obj["identificacion"]["version"] == 1
+    # Anexo V Campos 64 y 65: en FVS '02' por rango sin codigoGeneracionRef, numDocumento y fechaEmision DEBEN ser null
+    assert eop_obj["cuerpoDocumento"][0]["numDocumento"] is None
+    assert eop_obj["cuerpoDocumento"][0]["fechaEmision"] is None
     assert eop_obj["cuerpoDocumento"][0]["tributos"] == ["20"]
     assert eop_obj["resumen"]["tributos"] == [
         {"codigo": "20", "descripcion": "Impuesto al Valor Agregado 13%", "valor": 13.0}

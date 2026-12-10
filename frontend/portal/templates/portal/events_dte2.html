@@ -107,8 +107,8 @@
                     </select>
                 </div>
                 <div class="form-group">
-                    <label class="form-label">Fecha de Emisión *</label>
-                    <input type="date" id="eop-fecha" class="form-control" required>
+                    <label class="form-label">Fecha Doc. Origen (solo si es doc. individual 97 o ref. EOE)</label>
+                    <input type="date" id="eop-fecha" class="form-control">
                 </div>
                 <div class="form-group">
                     <label class="form-label">Documento Del (Correlativo Inicial)</label>
@@ -330,7 +330,7 @@ if (formEop) {
         const payload = {
             items: [{
                 tipoDocumento: document.getElementById('eop-tipo-doc').value,
-                fechaEmision: document.getElementById('eop-fecha').value,
+                fechaEmision: document.getElementById('eop-fecha').value || null,
                 docDel: document.getElementById('eop-doc-del').value.trim() || null,
                 docAl: document.getElementById('eop-doc-al').value.trim() || null,
                 descripcion: document.getElementById('eop-desc').value.trim(),

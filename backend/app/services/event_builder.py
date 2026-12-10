@@ -92,21 +92,40 @@ def build_eop_json(
         if item_tributos is None and venta_gravada > 0:
             item_tributos = ["20"]
 
+        # Normativa DTE 2.0 Anexo V (Campos 62, 64, 65, 68, 73, 74):
+        # - Campo 64 (numDocumento): DEBE ser null cuando tipoDocumento == '02' o cuando docDel/docAl están llenos.
+        # - Campo 65 (fechaEmision): SOLO aplica cuando codigoGeneracionRef o numDocumento están llenos; de lo contrario DEBE ser null.
+        cod_gen_ref = (
+            str(raw["codigoGeneracionRef"]).upper().strip()
+            if raw.get("codigoGeneracionRef")
+            else None
+        )
+        doc_del = str(raw.get("docDel") or "").strip() or None
+        doc_al = str(raw.get("docAl") or "").strip() or None
+        raw_num_doc = str(raw.get("numDocumento") or "").strip() or None
+        if tipo_doc == "02" or doc_del or doc_al:
+            num_doc = None
+        else:
+            num_doc = raw_num_doc
+            if num_doc:
+                cantidad = 1
+
+        if cod_gen_ref or num_doc:
+            fecha_origen = str(raw.get("fechaEmision") or now_sv.strftime("%Y-%m-%d")).strip() or now_sv.strftime("%Y-%m-%d")
+        else:
+            fecha_origen = None
+
         cuerpo.append(
             {
                 "numItem": idx,
-                "codigoGeneracionRef": (
-                    str(raw["codigoGeneracionRef"]).upper()
-                    if raw.get("codigoGeneracionRef")
-                    else None
-                ),
+                "codigoGeneracionRef": cod_gen_ref,
                 "tipoDocumento": tipo_doc,
-                "numDocumento": raw.get("numDocumento") or None,
-                "fechaEmision": raw.get("fechaEmision") or now_sv.strftime("%Y-%m-%d"),
+                "numDocumento": num_doc,
+                "fechaEmision": fecha_origen,
                 "cantidad": cantidad,
                 "descripcion": descripcion[:1000],
-                "docDel": raw.get("docDel") or None,
-                "docAl": raw.get("docAl") or None,
+                "docDel": doc_del,
+                "docAl": doc_al,
                 "precioUni": precio_uni,
                 "ventaNoSuj": venta_no_suj,
                 "ventaExenta": venta_exenta,

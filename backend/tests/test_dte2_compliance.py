@@ -554,3 +554,62 @@ async def test_events_api_eret_eop_contingency_invalidation_and_consult(db_sessi
         assert consult_resp.json()["estado"] == "PROCESADO"
         assert consult_resp.json()["selloRecibido"] == VALID_SELLO_40
         assert fake_mh.consult_calls == 1
+
+
+def test_ccf_receptor_2digit_municipio_resolves_valid_cat008_distrito(crypto_artifacts):
+    """Regresión MH: si el POS envía departamento='12', municipio='22' sin distrito (o con distrito='22' inválido),
+    no debe copiar el municipio en distrito sino resolver un distrito CAT-008 válido ('17' San Miguel)."""
+    from app.services.geocodes import resolve_address_geo
+
+    assert resolve_address_geo("12", "22", None) == ("12", "22", "17")
+    assert resolve_address_geo("12", "22", "22") == ("12", "22", "17")
+    assert resolve_address_geo("12", "22", "06") == ("12", "22", "06")
+    assert resolve_address_geo("12", "17", None) == ("12", "22", "17")
+    assert resolve_address_geo("06", "23", None) == ("06", "23", "14")
+
+    tenant = build_sample_tenant(crypto_artifacts)
+    ccf = json.loads(
+        build_full_dte_json(
+            json.dumps(
+                {
+                    "identificacion": {
+                        "ambiente": "00",
+                        "tipoDte": "03",
+                        "numeroControl": _num_control("03"),
+                        "codigoGeneracion": str(uuid.uuid4()).upper(),
+                    },
+                    "receptor": {
+                        "nit": "12170410721021",
+                        "nrc": "1135843",
+                        "nombre": "CLIENTE PRUEBA SAN MIGUEL",
+                        "codActividad": "47111",
+                        "descActividad": "Venta en supermercados",
+                        "direccion": {
+                            "departamento": "12",
+                            "municipio": "22",
+                            "complemento": "San Miguel Centro",
+                        },
+                        "telefono": "70029154",
+                        "correo": "cliente@correo.sv",
+                    },
+                    "cuerpoDocumento": [
+                        {
+                            "tipoItem": 1,
+                            "descripcion": "Martillo 16 oz",
+                            "cantidad": 1,
+                            "precioUni": 7.92,
+                            "ventaGravada": 7.92,
+                        }
+                    ],
+                }
+            ),
+            tenant,
+            "12170410721021",
+            "CLIENTE PRUEBA SAN MIGUEL",
+            Decimal("8.95"),
+        )
+    )
+    assert ccf["receptor"]["direccion"]["departamento"] == "12"
+    assert ccf["receptor"]["direccion"]["municipio"] == "22"
+    assert ccf["receptor"]["direccion"]["distrito"] == "17"
+    validate_mh_payload("03", ccf)

@@ -268,6 +268,29 @@ GEO_MAPPING: dict[str, tuple[str, str, str]] = {
 }
 
 
+VALID_DISTRITOS_BY_DEPT_MUNI: dict[tuple[str, str], list[str]] = {}
+for _code, (_d, _m, _dist) in GEO_MAPPING.items():
+    VALID_DISTRITOS_BY_DEPT_MUNI.setdefault((_d, _m), []).append(_dist)
+
+# Distrito cabecera por defecto cuando solo se envía (departamento, municipio) de 2 dígitos
+DEFAULT_DISTRITO_BY_DEPT_MUNI: dict[tuple[str, str], str] = {
+    ("01", "14"): "01",  # Ahuachapán Centro -> Ahuachapán
+    ("02", "15"): "10",  # Santa Ana Centro -> Santa Ana
+    ("03", "19"): "12",  # Sonsonate Centro -> Sonsonate
+    ("04", "36"): "07",  # Chalatenango Sur -> Chalatenango
+    ("05", "28"): "11",  # La Libertad Sur -> Santa Tecla
+    ("06", "23"): "14",  # San Salvador Centro -> San Salvador
+    ("07", "18"): "01",  # Cuscatlán Sur -> Cojutepeque
+    ("08", "24"): "21",  # La Paz Este -> Zacatecoluca
+    ("09", "11"): "06",  # Cabañas Este -> Sensuntepeque
+    ("10", "15"): "10",  # San Vicente Sur -> San Vicente
+    ("11", "25"): "23",  # Usulután Este -> Usulután
+    ("12", "22"): "17",  # San Miguel Centro -> San Miguel
+    ("13", "28"): "19",  # Morazán Sur -> San Francisco Gotera
+    ("14", "20"): "18",  # La Unión Sur -> La Unión
+}
+
+
 def resolve_geocode(code: str | None) -> tuple[str, str, str] | None:
     """Resuelve un código de 4 dígitos (CAT-013 histórico) a (departamento, municipio, distrito)."""
     if not code:
@@ -278,3 +301,54 @@ def resolve_geocode(code: str | None) -> tuple[str, str, str] | None:
     if cleaned in GEO_MAPPING:
         return GEO_MAPPING[cleaned]
     return (cleaned[:2], cleaned[2:4], cleaned[2:4])
+
+
+def resolve_address_geo(
+    dept: str | None,
+    muni: str | None,
+    dist: str | None = None,
+    fallback: tuple[str, str, str] = ("06", "23", "14"),
+) -> tuple[str, str, str]:
+    """Resuelve y normaliza (departamento, municipio, distrito) garantizando un distrito CAT-008 válido.
+
+    Soporta:
+    - Código histórico de 4 dígitos en `muni` (ej. '1217' -> ('12', '22', '17')).
+    - Par moderno de 2 dígitos `(dept, muni)` sin `dist` o con `dist` inválido (ej. ('12', '22', None|'22') -> ('12', '22', '17')).
+    - Par histórico de 2 dígitos `(dept, old_muni)` (ej. ('12', '17') -> ('12', '22', '17')).
+    """
+    d_clean = (dept or "").strip()
+    m_clean = (muni or "").strip()
+    dist_clean = (dist or "").strip()
+
+    # 1. Código de 4 dígitos en muni (CAT-013 histórico)
+    if len(m_clean) == 4 and m_clean in GEO_MAPPING:
+        g_dept, g_muni, g_dist = GEO_MAPPING[m_clean]
+        valid = VALID_DISTRITOS_BY_DEPT_MUNI.get((g_dept, g_muni), [])
+        final_dist = dist_clean if (dist_clean and dist_clean in valid) else g_dist
+        return (g_dept, g_muni, final_dist)
+
+    if not d_clean:
+        d_clean = fallback[0]
+    if not m_clean:
+        m_clean = fallback[1]
+
+    # 2. Par moderno (dept, muni) en nueva división de 44 municipios
+    if (d_clean, m_clean) in VALID_DISTRITOS_BY_DEPT_MUNI:
+        valid = VALID_DISTRITOS_BY_DEPT_MUNI[(d_clean, m_clean)]
+        if dist_clean and dist_clean in valid:
+            return (d_clean, m_clean, dist_clean)
+        default_dist = DEFAULT_DISTRITO_BY_DEPT_MUNI.get((d_clean, m_clean))
+        if default_dist and default_dist in valid:
+            return (d_clean, m_clean, default_dist)
+        return (d_clean, m_clean, valid[0])
+
+    # 3. Par histórico (dept + old_muni de 2 dígitos, ej. dept='12', muni='17' -> '1217')
+    combined = f"{d_clean}{m_clean}"
+    if len(combined) == 4 and combined in GEO_MAPPING:
+        g_dept, g_muni, g_dist = GEO_MAPPING[combined]
+        valid = VALID_DISTRITOS_BY_DEPT_MUNI.get((g_dept, g_muni), [])
+        final_dist = dist_clean if (dist_clean and dist_clean in valid) else g_dist
+        return (g_dept, g_muni, final_dist)
+
+    # 4. Último fallback seguro
+    return (d_clean or fallback[0], m_clean or fallback[1], dist_clean or fallback[2])

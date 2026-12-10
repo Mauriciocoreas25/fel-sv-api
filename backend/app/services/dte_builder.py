@@ -8,7 +8,7 @@ from app.core.exceptions import DomainValidationError
 from app.core.timezone import el_salvador_now
 from app.models.contingency import EventoContingencia
 from app.models.tenant import Tenant
-from app.services.geocodes import resolve_geocode
+from app.services.geocodes import resolve_address_geo, resolve_geocode
 from app.services.schema_validator import validate_mh_payload
 
 # Versiones oficiales según Normativa DTE 2.0 y svfe-json-schemas del MH (SV)
@@ -57,16 +57,12 @@ def _clean_digits(value: str | None) -> str | None:
 
 def resolve_tenant_geo(tenant: Tenant) -> tuple[str, str, str]:
     """Resuelve (departamento, municipio, distrito) conforme a CAT-012, CAT-013 y CAT-008."""
-    raw_muni = (tenant.cat_municipio or "").strip()
-    if len(raw_muni) == 4:
-        geo = resolve_geocode(raw_muni)
-        if geo:
-            dist = (tenant.cat_distrito or "").strip() or geo[2]
-            return (geo[0], geo[1], dist)
-    dept = (tenant.cat_departamento or "12").strip()
-    muni = raw_muni if len(raw_muni) == 2 else "22"
-    dist = (tenant.cat_distrito or "").strip() or "01"
-    return (dept, muni, dist)
+    return resolve_address_geo(
+        dept=tenant.cat_departamento,
+        muni=tenant.cat_municipio,
+        dist=tenant.cat_distrito,
+        fallback=("12", "22", "17"),
+    )
 
 
 def _validate_tenant_emisor(tenant: Tenant) -> None:
@@ -415,18 +411,17 @@ def build_full_dte_json(
                 "El código de municipio del receptor debe tener entre 2 y 4 dígitos (CAT-013)."
             )
 
-    receptor_geo = resolve_geocode(rec_muni) if rec_muni else None
-    resolved_rec_depto = receptor_geo[0] if receptor_geo else rec_depto
-    resolved_rec_muni = (
-        receptor_geo[1]
-        if receptor_geo
-        else (rec_muni[2:4] if rec_muni and len(rec_muni) == 4 else rec_muni)
-    )
-    resolved_rec_dist = (
-        rec_dist
-        or (receptor_geo[2] if receptor_geo else None)
-        or (resolved_rec_muni if resolved_rec_muni else None)
-    )
+    if rec_depto or rec_muni or rec_dist:
+        resolved_rec_depto, resolved_rec_muni, resolved_rec_dist = resolve_address_geo(
+            dept=rec_depto,
+            muni=rec_muni,
+            dist=rec_dist,
+            fallback=(dept_code, muni_code, dist_code),
+        )
+    else:
+        resolved_rec_depto = None
+        resolved_rec_muni = None
+        resolved_rec_dist = None
 
     clean_rec_nit = _clean_digits(rec_num_doc)
     clean_rec_nrc = _clean_digits(rec_nrc)
